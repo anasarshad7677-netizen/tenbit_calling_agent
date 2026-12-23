@@ -1,0 +1,214 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TenBitFlow Live Calling Agent</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; background: #f8fafc; color: #0f172a; }
+    .bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    button { padding: 10px 16px; border: 0; border-radius: 8px; font-weight: 600; cursor: pointer; background: #0f172a; color: #fff; }
+    button.rec { background: #dc2626; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .lead { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; }
+    .pill { background: #e2e8f0; padding: 4px 10px; border-radius: 999px; }
+    #log { background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px; height: 360px; overflow-y: auto; margin-bottom: 12px; }
+    .msg { margin: 8px 0; line-height: 1.45; }
+    .you { color: #0369a1; font-weight: 600; }
+    .agent { color: #166534; }
+    .err { color: #b91c1c; font-size: 13px; }
+    .row { display: flex; gap: 8px; }
+    input { flex: 1; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h2>TenBitFlow Voice Agent</h2>
+  <div class="bar">
+    <button id="connectBtn">Connect</button>
+    <button id="micBtn" disabled>Start Speaking</button>
+    <button id="stopAudioBtn" disabled>Stop Audio</button>
+    <button id="resetBtn" disabled>Reset Call</button>
+  </div>
+  <div class="lead" id="leadBar">
+    <span class="pill">Name: -</span>
+    <span class="pill">Contact: -</span>
+    <span class="pill">Product: -</span>
+    <span class="pill">Time: -</span>
+  </div>
+  <div id="log"></div>
+  <div class="row">
+    <input id="textInput" type="text" placeholder="Type a follow-up question..." disabled />
+    <button id="sendBtn" disabled>Send</button>
+  </div>
+
+  <script>
+    const WS_URL = "ws://127.0.0.1:8001/ws/voice";
+    let ws = null;
+    let audioCtx = null, mediaStream = null, processor = null, pcmChunks = [];
+    let recording = false;
+    const audioQueue = [];
+    let playing = false, currentAudio = null;
+
+    const logEl = document.getElementById("log");
+    const leadBar = document.getElementById("leadBar");
+    const connectBtn = document.getElementById("connectBtn");
+    const micBtn = document.getElementById("micBtn");
+    const stopAudioBtn = document.getElementById("stopAudioBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const textInput = document.getElementById("textInput");
+    const sendBtn = document.getElementById("sendBtn");
+
+    function addLine(cls, prefix, text) {
+      const div = document.createElement("div");
+      div.className = "msg";
+      div.innerHTML = `<span class="${cls}">${prefix}</span> ${text}`;
+      logEl.appendChild(div);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function renderLead(lead = {}) {
+      leadBar.innerHTML = [
+        `Name: ${lead.name || "-"}`,
+        `Contact: ${lead.contact || "-"}`,
+        `Product: ${lead.product || "-"}`,
+        `Time: ${lead.preferred_time || "-"}`,
+      ].map(t => `<span class="pill">${t}</span>`).join("");
+    }
+
+    function stopAllAudio() {
+      audioQueue.length = 0;
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio = null;
+      }
+      playing = false;
+    }
+
+    function drainAudioQueue() {
+      if (playing || audioQueue.length === 0) return;
+      playing = true;
+      const b64 = audioQueue.shift();
+      currentAudio = new Audio("data:audio/wav;base64," + b64);
+      currentAudio.onended = () => { playing = false; currentAudio = null; drainAudioQueue(); };
+      currentAudio.onerror = () => { playing = false; currentAudio = null; drainAudioQueue(); };
+      currentAudio.play().catch(() => { playing = false; drainAudioQueue(); });
+    }
+
+    function encodeWav16k(chunks, inputRate) {
+      const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+      const merged = new Float32Array(totalLen);
+      let offset = 0;
+      for (const c of chunks) { merged.set(c, offset); offset += c.length; }
+
+      const targetRate = 16000;
+      const ratio = inputRate / targetRate;
+      const outLen = Math.max(1, Math.round(merged.length / ratio));
+      const resampled = new Float32Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        resampled[i] = merged[Math.min(merged.length - 1, Math.floor(i * ratio))];
+      }
+
+      const buffer = new ArrayBuffer(44 + resampled.length * 2);
+      const view = new DataView(buffer);
+      const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + resampled.length * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, targetRate, true);
+      view.setUint32(28, targetRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, resampled.length * 2, true);
+      let p = 44;
+      for (let i = 0; i < resampled.length; i++) {
+        const s = Math.max(-1, Math.min(1, resampled[i]));
+        view.setInt16(p, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        p += 2;
+      }
+      const bytes = new Uint8Array(buffer);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    connectBtn.onclick = () => {
+      ws = new WebSocket(WS_URL);
+      ws.onopen = () => {
+        connectBtn.disabled = true;
+        micBtn.disabled = false;
+        stopAudioBtn.disabled = false;
+        resetBtn.disabled = false;
+        textInput.disabled = false;
+        sendBtn.disabled = false;
+      };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.lead) renderLead(msg.lead);
+        if (msg.type === "greeting" || msg.type === "reply") {
+          addLine("agent", "Agent:", msg.text);
+          if (msg.audio_b64) { audioQueue.push(msg.audio_b64); drainAudioQueue(); }
+        } else if (msg.type === "transcript") {
+          addLine("you", "You:", msg.text);
+        } else if (msg.type === "error") {
+          addLine("err", "Error:", msg.message);
+        }
+      };
+      ws.onclose = () => {
+        connectBtn.disabled = false;
+        micBtn.disabled = true;
+        stopAudioBtn.disabled = true;
+        resetBtn.disabled = true;
+        textInput.disabled = true;
+        sendBtn.disabled = true;
+      };
+    };
+
+    stopAudioBtn.onclick = stopAllAudio;
+
+    resetBtn.onclick = () => {
+      stopAllAudio();
+      ws?.send(JSON.stringify({ type: "reset" }));
+    };
+
+    function sendText() {
+      const q = textInput.value.trim();
+      if (!q || !ws) return;
+      ws.send(JSON.stringify({ type: "text", text: q }));
+      textInput.value = "";
+    }
+    sendBtn.onclick = sendText;
+    textInput.onkeydown = (e) => { if (e.key === "Enter") sendText(); };
+
+    micBtn.onclick = async () => {
+      stopAllAudio();
+      if (!recording) {
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = audioCtx.createMediaStreamSource(mediaStream);
+        processor = audioCtx.createScriptProcessor(4096, 1, 1);
+        pcmChunks = [];
+        processor.onaudioprocess = (e) => pcmChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+        src.connect(processor);
+        processor.connect(audioCtx.destination);
+        recording = true;
+        micBtn.textContent = "Send Speech";
+        micBtn.classList.add("rec");
+      } else {
+        processor.disconnect();
+        mediaStream.getTracks().forEach(t => t.stop());
+        const b64 = encodeWav16k(pcmChunks, audioCtx.sampleRate);
+        await audioCtx.close();
+        recording = false;
+        micBtn.textContent = "Start Speaking";
+        micBtn.classList.remove("rec");
+        ws.send(JSON.stringify({ type: "audio", audio_b64: b64 }));
+      }
+    };
+  </script>
+</body>
+</html>

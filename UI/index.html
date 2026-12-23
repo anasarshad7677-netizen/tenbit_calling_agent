@@ -1,0 +1,625 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TenBitFlow — Live Call & Catalog</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #182134;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #eef2f8;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #172238 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 20px;
+    }
+    .app {
+      width: 100%;
+      max-width: 1080px;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 880px) { .app { grid-template-columns: 1fr; } }
+
+    .phone-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      padding: 24px 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+    .badge.ringing { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
+    .badge.connected { background: rgba(34, 197, 94, 0.16); color: var(--green); }
+    .badge.ended { background: rgba(148, 163, 184, 0.14); color: var(--muted); }
+
+    .caller-hero { text-align: center; padding: 12px 0 6px; }
+    .avatar-wrap { position: relative; width: 92px; height: 92px; margin: 0 auto 14px; display: grid; place-items: center; }
+    .ring { position: absolute; inset: -8px; border-radius: 50%; border: 2px solid var(--amber); opacity: 0; pointer-events: none; }
+    .ringing .ring { animation: pulseRing 1.4s infinite; }
+    @keyframes pulseRing {
+      0% { transform: scale(0.92); opacity: 0.85; }
+      100% { transform: scale(1.32); opacity: 0; }
+    }
+    .avatar {
+      width: 92px; height: 92px; border-radius: 50%;
+      background: linear-gradient(135deg, #0284c7, #1d4ed8);
+      display: grid; place-items: center; font-size: 30px; font-weight: 700;
+      border: 2px solid rgba(255,255,255,0.16);
+    }
+    .agent-name { font-size: 21px; font-weight: 700; }
+    .agent-num { font-size: 14px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .call-status { font-size: 13px; color: var(--accent); margin-top: 8px; min-height: 18px; }
+    .timer { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 1px; margin-top: 4px; }
+
+    .controls-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .ctl-btn {
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 18px; padding: 13px 8px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 12px;
+    }
+    .ctl-btn.active { background: rgba(56, 189, 248, 0.18); border-color: var(--accent); color: var(--accent); }
+    .ctl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .ctl-icon { font-size: 18px; }
+
+    .primary-actions { display: flex; gap: 10px; }
+    .call-btn, .hangup-btn {
+      flex: 1; border: 0; border-radius: 999px; padding: 14px 18px;
+      font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    .call-btn { background: var(--green); color: #052e16; }
+    .hangup-btn { background: var(--red); color: #fff; }
+    .call-btn:disabled, .hangup-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .options-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+    .options-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+
+    .right-col { display: flex; flex-direction: column; gap: 16px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 22px; padding: 18px 20px; }
+    .panel-title {
+      font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+      margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .lead-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 640px) { .lead-grid { grid-template-columns: repeat(2, 1fr); } }
+    .lead-pill { background: var(--panel-2); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; }
+    .lead-pill .k { font-size: 11px; color: var(--muted); }
+    .lead-pill .v { font-size: 13px; font-weight: 600; margin-top: 3px; word-break: break-word; }
+
+    .transcript { height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .msg { max-width: 82%; padding: 10px 13px; border-radius: 16px; font-size: 14px; line-height: 1.4; }
+    .msg.agent { background: var(--panel-2); align-self: flex-start; border-bottom-left-radius: 4px; }
+    .msg.user { background: #0369a1; align-self: flex-end; border-bottom-right-radius: 4px; }
+    .msg.sys { background: transparent; color: var(--muted); font-size: 12px; align-self: center; }
+
+    .composer { display: flex; gap: 8px; margin-top: 12px; }
+    .composer input {
+      flex: 1; background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 12px; padding: 11px 13px; font-size: 14px; outline: none;
+    }
+    .composer button { background: var(--accent); color: #062233; border: 0; border-radius: 12px; padding: 0 16px; font-weight: 700; cursor: pointer; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    tr.call-row { cursor: pointer; }
+    tr.call-row:hover { background: rgba(255,255,255,0.03); }
+    .pill-status { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .pill-booked { background: rgba(34,197,94,0.16); color: var(--green); }
+    .pill-missed { background: rgba(239,68,68,0.16); color: #fca5a5; }
+    .pill-ended { background: rgba(148,163,184,0.16); color: var(--muted); }
+    .link-btn { background: none; border: 0; color: var(--accent); cursor: pointer; font-size: 12px; padding: 0; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section class="phone-card">
+      <div class="top-bar">
+        <span>TenBitFlow · Inbound</span>
+        <span class="badge ended" id="stateBadge">Idle</span>
+      </div>
+
+      <div class="caller-hero">
+        <div class="avatar-wrap" id="avatarWrap">
+          <div class="ring"></div>
+          <div class="avatar">TB</div>
+        </div>
+        <div class="agent-name">TenBitFlow Voice Agent</div>
+        <div class="agent-num">+1 415 417 6241 · tenbitflow-inbound</div>
+        <div class="call-status" id="statusText">Ready to place or receive a demo call</div>
+        <div class="timer" id="timerText">00:00</div>
+      </div>
+
+      <div class="controls-grid">
+        <button class="ctl-btn" id="muteBtn" disabled>
+          <span class="ctl-icon">🎙️</span>
+          <span id="muteLabel">Mute</span>
+        </button>
+        <button class="ctl-btn" id="speakerBtn">
+          <span class="ctl-icon">🔊</span>
+          <span id="speakerLabel">Speaker On</span>
+        </button>
+        <button class="ctl-btn" id="resetBtn">
+          <span class="ctl-icon">↺</span>
+          <span>Reset Lead</span>
+        </button>
+      </div>
+
+      <div class="primary-actions">
+        <button class="call-btn" id="callBtn">📞 Call</button>
+        <button class="hangup-btn" id="hangupBtn" disabled>📵 End</button>
+      </div>
+
+      <div class="options-row">
+        <label><input type="checkbox" id="ringtoneToggle" checked /> Ringtone</label>
+        <label><input type="checkbox" id="localFallbackToggle" checked /> Offline demo fallback</label>
+      </div>
+    </section>
+
+    <div class="right-col">
+      <section class="panel">
+        <div class="panel-title">
+          <span>Captured Lead Details</span>
+          <span id="bookingSavedTag" style="color:var(--green);font-weight:600;"></span>
+        </div>
+        <div class="lead-grid">
+          <div class="lead-pill"><div class="k">Name</div><div class="v" id="leadName">—</div></div>
+          <div class="lead-pill"><div class="k">Contact</div><div class="v" id="leadContact">—</div></div>
+          <div class="lead-pill"><div class="k">Product</div><div class="v" id="leadProduct">—</div></div>
+          <div class="lead-pill"><div class="k">Preferred Time</div><div class="v" id="leadTime">—</div></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">
+          <span>Live Call Transcript</span>
+          <span id="echoGuardTag" style="color:var(--muted);font-size:11px;">Echo guard: ready</span>
+        </div>
+        <div class="transcript" id="transcript"></div>
+        <form class="composer" id="composerForm">
+          <input id="textInput" type="text" placeholder="Type a message during call (or use mic)..." disabled />
+          <button id="sendBtn" type="submit" disabled>Send</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">
+          <span>Call Catalog (Recents)</span>
+          <button class="link-btn" id="clearCatalogBtn" type="button">Clear log</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Number</th>
+              <th>Duration</th>
+              <th>Lead / Product</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="catalogBody"></tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "127.0.0.1:8001") + "/ws/voice";
+    const STORAGE_KEY = "tenbitflow_call_catalog_v1";
+
+    const stateBadge = document.getElementById("stateBadge");
+    const avatarWrap = document.getElementById("avatarWrap");
+    const statusText = document.getElementById("statusText");
+    const timerText = document.getElementById("timerText");
+    const callBtn = document.getElementById("callBtn");
+    const hangupBtn = document.getElementById("hangupBtn");
+    const muteBtn = document.getElementById("muteBtn");
+    const muteLabel = document.getElementById("muteLabel");
+    const speakerBtn = document.getElementById("speakerBtn");
+    const speakerLabel = document.getElementById("speakerLabel");
+    const resetBtn = document.getElementById("resetBtn");
+    const ringtoneToggle = document.getElementById("ringtoneToggle");
+    const localFallbackToggle = document.getElementById("localFallbackToggle");
+    const transcriptEl = document.getElementById("transcript");
+    const composerForm = document.getElementById("composerForm");
+    const textInput = document.getElementById("textInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const echoGuardTag = document.getElementById("echoGuardTag");
+    const bookingSavedTag = document.getElementById("bookingSavedTag");
+    const catalogBody = document.getElementById("catalogBody");
+    const clearCatalogBtn = document.getElementById("clearCatalogBtn");
+
+    let callState = "idle";
+    let seconds = 0;
+    let timerId = null;
+    let ringInterval = null;
+    let audioCtx = null;
+    let ws = null;
+    let usingFallback = false;
+    let muted = false;
+    let speakerOn = true;
+    let isSpeaking = false;
+    let recognition = null;
+    let currentAudio = null;
+    let currentCallTranscript = [];
+    let greetingShown = false;
+    let speechBuffer = "";
+    let speechDebounce = null;
+    let lastSentText = "";
+    let lead = { name: null, contact: null, product: null, preferred_time: null, saved: false };
+
+    function fmtTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function setState(next, msg) {
+      callState = next;
+      stateBadge.className = `badge ${next === "idle" ? "ended" : next}`;
+      stateBadge.textContent = next[0].toUpperCase() + next.slice(1);
+      avatarWrap.className = `avatar-wrap ${next === "ringing" ? "ringing" : ""}`;
+      if (msg) statusText.textContent = msg;
+
+      const active = next === "ringing" || next === "connected";
+      callBtn.disabled = active;
+      hangupBtn.disabled = !active;
+      muteBtn.disabled = next !== "connected";
+      textInput.disabled = next !== "connected";
+      sendBtn.disabled = next !== "connected";
+    }
+
+    function renderLead() {
+      document.getElementById("leadName").textContent = lead.name || "—";
+      document.getElementById("leadContact").textContent = lead.contact || "—";
+      document.getElementById("leadProduct").textContent = lead.product || "—";
+      document.getElementById("leadTime").textContent = lead.preferred_time || "—";
+      bookingSavedTag.textContent = lead.saved ? "Saved to CSV" : "";
+    }
+
+    function addMsg(role, text) {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      transcriptEl.appendChild(div);
+      transcriptEl.scrollTop = transcriptEl.scrollHeight;
+      currentCallTranscript.push({ role, text, at: new Date().toISOString() });
+    }
+
+    function playRingBurst() {
+      if (!ringtoneToggle.checked) return;
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        const now = audioCtx.currentTime;
+        [440, 480].forEach((freq) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(0.04, now + 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+          osc.connect(gain).connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.95);
+        });
+      } catch (_) {}
+    }
+
+    function speakFallback(text) {
+      if (!speakerOn || !("speechSynthesis" in window) || !text) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const voices = window.speechSynthesis.getVoices();
+      const female = voices.find((v) => /zira|samantha|aria|jenny|female|google us english/i.test(v.name));
+      if (female) utter.voice = female;
+      isSpeaking = true;
+      echoGuardTag.textContent = "Echo guard: mic paused";
+      stopRecognition();
+      utter.onend = utter.onerror = () => {
+        setTimeout(() => {
+          isSpeaking = false;
+          echoGuardTag.textContent = "Echo guard: listening";
+          if (callState === "connected" && !muted) startRecognition();
+        }, 400);
+      };
+      window.speechSynthesis.speak(utter);
+    }
+
+    function playAudioB64(b64, fallbackText) {
+      if (!speakerOn) return;
+      if (currentAudio) {
+        try { currentAudio.pause(); } catch (_) {}
+        currentAudio = null;
+      }
+      if (!b64) {
+        speakFallback(fallbackText);
+        return;
+      }
+      isSpeaking = true;
+      echoGuardTag.textContent = "Echo guard: mic paused";
+      stopRecognition();
+      const audio = new Audio(`data:audio/wav;base64,${b64}`);
+      currentAudio = audio;
+      audio.onended = audio.onerror = () => {
+        currentAudio = null;
+        setTimeout(() => {
+          isSpeaking = false;
+          echoGuardTag.textContent = "Echo guard: listening";
+          if (callState === "connected" && !muted) startRecognition();
+        }, 400);
+      };
+      audio.play().catch(() => {
+        currentAudio = null;
+        isSpeaking = false;
+        speakFallback(fallbackText);
+      });
+    }
+
+    function stopRecognition() {
+      clearTimeout(speechDebounce);
+      if (recognition) {
+        try { recognition.onend = null; recognition.stop(); } catch (_) {}
+        recognition = null;
+      }
+    }
+
+    function startRecognition() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR || muted || isSpeaking || callState !== "connected") return;
+      try {
+        recognition = new SR();
+        recognition.lang = "en-US";
+        recognition.continuous = false;
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+        recognition.onresult = (e) => {
+          const res = e.results[e.results.length - 1];
+          if (!res || !res.isFinal) return;
+          const chunk = (res[0].transcript || "").trim();
+          if (!chunk || chunk.toLowerCase() === lastSentText.toLowerCase()) return;
+          speechBuffer = chunk;
+          clearTimeout(speechDebounce);
+          speechDebounce = setTimeout(() => {
+            const finalText = speechBuffer.trim();
+            speechBuffer = "";
+            if (!finalText || finalText.toLowerCase() === lastSentText.toLowerCase()) return;
+            lastSentText = finalText;
+            handleUserTurn(finalText);
+          }, 700);
+        };
+        recognition.onend = () => {
+          if (callState === "connected" && !muted && !isSpeaking) {
+            setTimeout(() => {
+              if (callState === "connected" && !muted && !isSpeaking) {
+                try { recognition.start(); } catch (_) {}
+              }
+            }, 250);
+          }
+        };
+        recognition.start();
+      } catch (_) {}
+    }
+
+    function localAgentReply(text) {
+      const t = text.toLowerCase();
+      if (!lead.product && (t.includes("timer") || t.includes("attendance") || t.includes("management") || t.includes("dashboard"))) {
+        const mods = [];
+        if (t.includes("timer")) mods.push("Productive Timer");
+        if (t.includes("attendance")) mods.push("Attendance");
+        if (t.includes("management")) mods.push("Management System");
+        if (t.includes("dashboard")) mods.push("Dashboard");
+        lead.product = mods.join(", ") || "Productive Timer";
+      }
+      const phoneMatch = text.match(/(?:\+?\d[\d\s-]{7,}\d)/);
+      if (phoneMatch) lead.contact = phoneMatch[0].trim();
+      const nameMatch = text.match(/(?:my name is|i am|this is)\s+([a-zA-Z]+(?:\s+[a-zA-Z]+)?)/i);
+      if (nameMatch) lead.name = nameMatch[1].trim();
+      const timeMatch = text.match(/\b(\d{1,2}(?::\d{2})?\s*(?:am|pm)|today|tomorrow)\b/i);
+      if (timeMatch) lead.preferred_time = timeMatch[0];
+      renderLead();
+      if (!lead.product) return "We offer Productive Timer, Attendance, Dashboard, and Management System. Which module would you like a demo for?";
+      if (!lead.name) return `Noted ${lead.product}. What name should I put the booking under?`;
+      if (!lead.contact) return `Got it, ${lead.name}. What phone number or email should our team reach you on?`;
+      if (!lead.preferred_time) return "And what time works best for the demo or callback?";
+      lead.saved = true;
+      renderLead();
+      return `All set, ${lead.name}. I've logged your ${lead.product} demo for ${lead.preferred_time} at ${lead.contact}.`;
+    }
+
+    function handleUserTurn(text) {
+      addMsg("user", text);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "turn", text }));
+      } else if (usingFallback) {
+        const reply = localAgentReply(text);
+        addMsg("agent", reply);
+        speakFallback(reply);
+      }
+    }
+
+    function connectWebSocket() {
+      return new Promise((resolve) => {
+        try {
+          const sock = new WebSocket(WS_URL);
+          let settled = false;
+          const timeout = setTimeout(() => {
+            if (!settled) { settled = true; try { sock.close(); } catch (_) {} resolve(false); }
+          }, 2000);
+          sock.onopen = () => {
+            if (!settled) { settled = true; clearTimeout(timeout); ws = sock; resolve(true); }
+          };
+          sock.onerror = () => {
+            if (!settled) { settled = true; clearTimeout(timeout); resolve(false); }
+          };
+          sock.onmessage = (ev) => {
+            const data = JSON.parse(ev.data || "{}");
+            if (data.lead) { lead = { ...lead, ...data.lead }; renderLead(); }
+            if (data.type === "greeting") {
+              if (greetingShown) return;
+              greetingShown = true;
+            }
+            if (data.type === "reset") { greetingShown = true; }
+            if (data.reply) {
+              addMsg("agent", data.reply);
+              playAudioB64(data.audio_b64, data.reply);
+            }
+          };
+          sock.onclose = () => {
+            if (ws === sock) ws = null;
+            if (callState === "connected") endCall("disconnected");
+          };
+        } catch (_) { resolve(false); }
+      });
+    }
+
+    async function startCall() {
+      transcriptEl.innerHTML = "";
+      currentCallTranscript = [];
+      greetingShown = false;
+      lastSentText = "";
+      lead = { name: null, contact: null, product: null, preferred_time: null, saved: false };
+      renderLead();
+      seconds = 0;
+      timerText.textContent = "00:00";
+      setState("ringing", "Ringing +1 415 417 6241...");
+      playRingBurst();
+      ringInterval = setInterval(playRingBurst, 2400);
+
+      const liveOk = await connectWebSocket();
+      usingFallback = !liveOk && localFallbackToggle.checked;
+
+      setTimeout(() => {
+        if (callState !== "ringing") return;
+        clearInterval(ringInterval);
+        if (!liveOk && !usingFallback) {
+          addMsg("sys", `WebSocket unavailable (${WS_URL}).`);
+          endCall("missed");
+          return;
+        }
+        setState("connected", usingFallback ? "Connected (Offline Demo)" : "Connected · LiveKit Bridge");
+        timerId = setInterval(() => { seconds += 1; timerText.textContent = fmtTime(seconds); }, 1000);
+        if (usingFallback && !greetingShown) {
+          greetingShown = true;
+          const greeting = "Hi, welcome to TenBitFlow! How can I help you today?";
+          addMsg("agent", greeting);
+          speakFallback(greeting);
+        }
+        startRecognition();
+      }, 1500);
+    }
+
+    function endCall(reason = "ended") {
+      clearInterval(ringInterval);
+      clearInterval(timerId);
+      stopRecognition();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      if (currentAudio) { try { currentAudio.pause(); } catch (_) {} currentAudio = null; }
+      if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+      const status = reason === "missed" ? "missed" : (lead.saved ? "booked" : "ended");
+      saveCallToCatalog(status);
+      setState("ended", `Call ${status}`);
+    }
+
+    function loadCatalog() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch (_) { return []; }
+    }
+
+    function saveCallToCatalog(status) {
+      const items = loadCatalog();
+      items.unshift({
+        id: Date.now(),
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        number: "+1 415 417 6241",
+        duration: fmtTime(seconds),
+        leadSummary: lead.name ? `${lead.name} · ${lead.product || "General"}` : (lead.product || "Inbound Call"),
+        status,
+        lead: { ...lead },
+        transcript: [...currentCallTranscript],
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 25)));
+      renderCatalog();
+    }
+
+    function renderCatalog() {
+      const items = loadCatalog();
+      catalogBody.innerHTML = items.length ? items.map((c) => `
+        <tr class="call-row" data-id="${c.id}">
+          <td>${c.time}</td>
+          <td>${c.number}</td>
+          <td>${c.duration}</td>
+          <td>${c.leadSummary}</td>
+          <td><span class="pill-status pill-${c.status}">${c.status}</span></td>
+        </tr>
+      `).join("") : `<tr><td colspan="5" style="color:var(--muted);">No calls logged yet.</td></tr>`;
+
+      catalogBody.querySelectorAll("tr.call-row").forEach((row) => {
+        row.addEventListener("click", () => {
+          const item = loadCatalog().find((x) => String(x.id) === row.dataset.id);
+          if (!item) return;
+          lead = { ...lead, ...item.lead };
+          renderLead();
+          transcriptEl.innerHTML = "";
+          (item.transcript || []).forEach((m) => addMsg(m.role, m.text));
+          statusText.textContent = `Viewing catalog entry (${item.time}, ${item.duration})`;
+        });
+      });
+    }
+
+    callBtn.addEventListener("click", startCall);
+    hangupBtn.addEventListener("click", () => endCall("ended"));
+    muteBtn.addEventListener("click", () => {
+      muted = !muted;
+      muteBtn.classList.toggle("active", muted);
+      muteLabel.textContent = muted ? "Muted" : "Mute";
+      if (muted) stopRecognition(); else startRecognition();
+    });
+    speakerBtn.addEventListener("click", () => {
+      speakerOn = !speakerOn;
+      speakerBtn.classList.toggle("active", !speakerOn);
+      speakerLabel.textContent = speakerOn ? "Speaker On" : "Speaker Off";
+      if (!speakerOn) {
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+        if (currentAudio) { try { currentAudio.pause(); } catch (_) {} currentAudio = null; }
+      }
+    });
+    resetBtn.addEventListener("click", () => {
+      lead = { name: null, contact: null, product: null, preferred_time: null, saved: false };
+      renderLead();
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "reset" }));
+    });
+    composerForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = textInput.value.trim();
+      if (!v) return;
+      textInput.value = "";
+      handleUserTurn(v);
+    });
+    clearCatalogBtn.addEventListener("click", () => { localStorage.removeItem(STORAGE_KEY); renderCatalog(); });
+
+    renderLead();
+    renderCatalog();
+  </script>
+</body>
+</html>
