@@ -1,0 +1,8 @@
+{
+  "client_id": "tenbitflow",
+  "company_name": "TenBitFlow",
+  "greeting": "Hi, welcome to TenBitFlow! I can answer questions about our six products like Productive Timer and Manager Dashboard, or schedule a callback with our team. How can I help you today?",
+  "sheet_id": "YOUR_GOOGLE_SHEET_ID",
+  "llm_model": "qwen2.5:3b",
+  "tts_voice": "af_heart"
+}
